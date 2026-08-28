@@ -1,69 +1,280 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  Hash,
+  MessageSquare,
+  Users,
+  Zap,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+
+export default function HomePage() {
+  const router = useRouter();
+
+  const [username, setUsername] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [error, setError] = useState("");
+
+  function enterRoom(event) {
+    event.preventDefault();
+
+    const cleanUsername = username.trim();
+    const cleanRoomId = roomId.trim();
+
+    if (cleanUsername.length < 2) {
+      setError("Username must be at least 2 characters.");
+      return;
+    }
+
+    if (cleanUsername.length > 24) {
+      setError("Username must be 24 characters or less.");
+      return;
+    }
+
+    if (cleanRoomId.length < 2) {
+      setError("Room ID must be at least 2 characters.");
+      return;
+    }
+
+    if (cleanRoomId.length > 40) {
+      setError("Room ID must be 40 characters or less.");
+      return;
+    }
+
+    setError("");
+
+    router.push(
+      `/room/${encodeURIComponent(cleanRoomId)}?username=${encodeURIComponent(
+        cleanUsername
+      )}`
+    );
+  }
+
+  function generateRoom() {
+    const generated = `room-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+
+    setRoomId(generated);
+    setError("");
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <main className="relative min-h-screen overflow-hidden bg-background">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute left-1/2 top-0 h-96 w-96 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
+
+        <div className="absolute bottom-0 left-0 h-72 w-72 rounded-full bg-primary/5 blur-3xl" />
+      </div>
+
+      <div className="relative mx-auto flex min-h-screen max-w-6xl flex-col px-6">
+        <header className="flex h-20 items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Zap className="h-5 w-5" />
+            </div>
+
+            <span className="font-semibold tracking-tight">
+              SyncSpace
+            </span>
+          </div>
+
+          <Badge variant="outline" className="gap-2">
+            <span className="h-2 w-2 rounded-full bg-green-500" />
+            Real-time
+          </Badge>
+        </header>
+
+        <div className="flex flex-1 items-center justify-center py-16">
+          <div className="grid w-full items-center gap-16 lg:grid-cols-2">
+            <motion.section
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+              className="max-w-xl"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              <Badge variant="secondary" className="mb-5">
+                No account required
+              </Badge>
+
+              <h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+                One room.
+                <br />
+
+                <span className="text-muted-foreground">
+                  Everything in sync.
+                </span>
+              </h1>
+
+              <p className="mt-6 max-w-lg text-lg leading-8 text-muted-foreground">
+                Create a temporary collaborative workspace for
+                chatting, planning tasks, and writing code together
+                in real time.
+              </p>
+
+              <div className="mt-8 grid gap-3 sm:grid-cols-3">
+                <Feature
+                  icon={MessageSquare}
+                  title="Chat"
+                  description="Talk live"
+                />
+
+                <Feature
+                  icon={Users}
+                  title="Board"
+                  description="Plan together"
+                />
+
+                <Feature
+                  icon={Hash}
+                  title="Code"
+                  description="Edit together"
+                />
+              </div>
+            </motion.section>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{
+                duration: 0.5,
+                delay: 0.1,
+              }}
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              <Card className="mx-auto w-full max-w-md shadow-xl">
+                <CardHeader className="space-y-1">
+                  <h2 className="text-xl font-semibold">
+                    Enter a workspace
+                  </h2>
+
+                  <p className="text-sm text-muted-foreground">
+                    Pick a name and room ID to get started.
+                  </p>
+                </CardHeader>
+
+                <CardContent>
+                  <form
+                    onSubmit={enterRoom}
+                    className="space-y-5"
+                  >
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="username"
+                        className="text-sm font-medium"
+                      >
+                        Your name
+                      </label>
+
+                      <Input
+                        id="username"
+                        value={username}
+                        onChange={(event) =>
+                          setUsername(event.target.value)
+                        }
+                        placeholder="e.g. Alex"
+                        maxLength={24}
+                        autoComplete="off"
+                        autoFocus
+                      />
+
+                      <p className="text-xs text-muted-foreground">
+                        This is how other people in the room
+                        will see you.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="room"
+                        className="text-sm font-medium"
+                      >
+                        Room ID
+                      </label>
+
+                      <div className="flex gap-2">
+                        <Input
+                          id="room"
+                          value={roomId}
+                          onChange={(event) =>
+                            setRoomId(event.target.value)
+                          }
+                          placeholder="e.g. my-project"
+                          maxLength={40}
+                          autoComplete="off"
+                        />
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={generateRoom}
+                        >
+                          Generate
+                        </Button>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground">
+                        If the room doesn't exist, it will be
+                        created automatically.
+                      </p>
+                    </div>
+
+                    {error && (
+                      <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                        {error}
+                      </p>
+                    )}
+
+                    <Button
+                      type="submit"
+                      size="lg"
+                      className="w-full gap-2"
+                    >
+                      Enter Room
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </motion.div>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+        <footer className="flex h-16 items-center justify-center text-xs text-muted-foreground">
+          Temporary rooms • No accounts • No setup
+        </footer>
+      </div>
+    </main>
+  );
+}
+
+function Feature({
+  icon: Icon,
+  title,
+  description,
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-card/50 p-3">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
+        <Icon className="h-4 w-4" />
+      </div>
+
+      <div>
+        <p className="text-sm font-medium">
+          {title}
+        </p>
+
+        <p className="text-xs text-muted-foreground">
+          {description}
+        </p>
+      </div>
     </div>
   );
 }
