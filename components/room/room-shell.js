@@ -1,10 +1,19 @@
-"use client";
+﻿"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
+
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
-import { getSocket, connectSocket } from "@/lib/socket";
+import {
+  getSocket,
+  connectSocket,
+} from "@/lib/socket";
+
 import { EVENTS } from "@/lib/constants";
 
 import RoomHeader from "./room-header";
@@ -14,7 +23,6 @@ import ModeSwitcher from "./mode-switcher";
 import ChatPanel from "../chat/chat-panel";
 import BoardPanel from "../board/board-panel";
 import CodePanel from "../code/code-panel";
-import { LogOut } from "lucide-react";
 
 export default function RoomShell({
   roomId,
@@ -25,7 +33,6 @@ export default function RoomShell({
   const [socket] = useState(() => getSocket());
 
   const [connected, setConnected] = useState(false);
-
   const [mode, setMode] = useState("chat");
 
   const [users, setUsers] = useState([]);
@@ -34,25 +41,43 @@ export default function RoomShell({
 
   const [tasks, setTasks] = useState([]);
   const [files, setFiles] = useState([]);
+  const [activity, setActivity] = useState([]);
 
   const [activeFile, setActiveFile] = useState(null);
+
+  const [role, setRole] = useState("member");
+
+  /*
+   * ============================
+   * ROOM ACCESS
+   * ============================
+   */
+
+  const [accessMode, setAccessMode] = useState("open");
+  const [allowedUsers, setAllowedUsers] = useState([]);
+
+  /*
+   * ============================
+   * JOIN ROOM
+   * ============================
+   */
 
   const joinRoom = useCallback(() => {
     socket.emit(EVENTS.ROOM_JOIN, {
       roomId,
       username,
     });
-  }, [socket, roomId, username]);
-
-  function leaveRoom() {
-  socket.emit(EVENTS.ROOM_LEAVE, {
+  }, [
+    socket,
     roomId,
-  });
+    username,
+  ]);
 
-  socket.disconnect();
-
-  router.push("/");
-}
+  /*
+   * ============================
+   * SOCKET EVENTS
+   * ============================
+   */
 
   useEffect(() => {
     function handleConnect() {
@@ -67,14 +92,60 @@ export default function RoomShell({
     function handleJoined(data) {
       const room = data.room;
 
-      setUsers(room.users);
-      setMessages(room.messages);
-      setTasks(room.tasks);
-      setFiles(room.files);
+      setUsers(room.users || []);
 
-      if (!activeFile && room.files.length) {
-        setActiveFile(room.files[0].id);
-      }
+      setRole(
+        data.user?.role ||
+          "member"
+      );
+
+      setMessages(
+        room.messages || []
+      );
+
+      setTasks(
+        room.tasks || []
+      );
+
+      setFiles(
+        room.files || []
+      );
+
+      setActivity(
+        room.activity || []
+      );
+
+      setAccessMode(
+        room.accessMode ||
+          "open"
+      );
+
+      setAllowedUsers(
+        Array.isArray(
+          room.allowedUsers
+        )
+          ? room.allowedUsers
+          : []
+      );
+
+      setActiveFile(
+        (current) => {
+          if (
+            current &&
+            room.files?.some(
+              (file) =>
+                file.id === current
+            )
+          ) {
+            return current;
+          }
+
+          return (
+            room.files?.[0]?.id ??
+            null
+          );
+        }
+      );
     }
 
     function handleUserJoined(user) {
@@ -82,13 +153,17 @@ export default function RoomShell({
         if (
           current.some(
             (item) =>
-              item.socketId === user.socketId
+              item.socketId ===
+              user.socketId
           )
         ) {
           return current;
         }
 
-        return [...current, user];
+        return [
+          ...current,
+          user,
+        ];
       });
     }
 
@@ -96,13 +171,30 @@ export default function RoomShell({
       setUsers((current) =>
         current.filter(
           (item) =>
-            item.socketId !== user.socketId
+            item.socketId !==
+            user.socketId
         )
       );
     }
 
-    function handleUsersUpdated(nextUsers) {
+    function handleUsersUpdated(
+      nextUsers
+    ) {
       setUsers(nextUsers);
+
+      const currentUser =
+        nextUsers.find(
+          (user) =>
+            user.username ===
+            username
+        );
+
+      if (currentUser) {
+        setRole(
+          currentUser.role ||
+            "member"
+        );
+      }
     }
 
     function handleMessage(message) {
@@ -112,12 +204,21 @@ export default function RoomShell({
       ]);
     }
 
-    function handleTyping(usersTyping) {
-      setTypingUsers(usersTyping);
+    function handleTyping(nextUsers) {
+      setTypingUsers(nextUsers);
     }
 
     function handleTasksUpdated(nextTasks) {
       setTasks(nextTasks);
+    }
+
+    function handleTaskActivity(item) {
+      setActivity((current) =>
+        [
+          ...current,
+          item,
+        ].slice(-100)
+      );
     }
 
     function handleFilesUpdated(nextFiles) {
@@ -127,14 +228,66 @@ export default function RoomShell({
         if (
           current &&
           nextFiles.some(
-            (file) => file.id === current
+            (file) =>
+              file.id === current
           )
         ) {
           return current;
         }
 
-        return nextFiles[0]?.id ?? null;
+        return (
+          nextFiles[0]?.id ??
+          null
+        );
       });
+    }
+
+    function handleRoleUpdated(data) {
+      if (
+        data.username ===
+        username
+      ) {
+        setRole(data.role);
+      }
+    }
+
+    function handleRoleError(error) {
+      alert(error.message);
+    }
+
+    function handleHostTransferred(data) {
+      if (
+        data?.newHost ===
+        username
+      ) {
+        setRole("host");
+      }
+
+      if (
+        data?.previousHost ===
+        username
+      ) {
+        setRole("member");
+      }
+    }
+
+    /*
+     * ROOM ACCESS UPDATED
+     */
+
+    function handleRoomAccessUpdated(data) {
+      setAccessMode(
+        data.accessMode ||
+          "open"
+      );
+
+      setAllowedUsers(
+        Array.isArray(
+          data.allowedUsers
+        )
+          ? data.allowedUsers
+          : []
+      );
     }
 
     function handleRoomError(error) {
@@ -142,8 +295,15 @@ export default function RoomShell({
       router.push("/");
     }
 
-    socket.on("connect", handleConnect);
-    socket.on("disconnect", handleDisconnect);
+    socket.on(
+      "connect",
+      handleConnect
+    );
+
+    socket.on(
+      "disconnect",
+      handleDisconnect
+    );
 
     socket.on(
       EVENTS.ROOM_JOINED,
@@ -181,8 +341,33 @@ export default function RoomShell({
     );
 
     socket.on(
+      EVENTS.TASK_ACTIVITY,
+      handleTaskActivity
+    );
+
+    socket.on(
       EVENTS.FILES_UPDATED,
       handleFilesUpdated
+    );
+
+    socket.on(
+      EVENTS.ROLE_UPDATED,
+      handleRoleUpdated
+    );
+
+    socket.on(
+      EVENTS.ROLE_ERROR,
+      handleRoleError
+    );
+
+    socket.on(
+      EVENTS.HOST_TRANSFERRED,
+      handleHostTransferred
+    );
+
+    socket.on(
+      EVENTS.ROOM_ACCESS_UPDATED,
+      handleRoomAccessUpdated
     );
 
     socket.on(
@@ -193,8 +378,15 @@ export default function RoomShell({
     connectSocket();
 
     return () => {
-      socket.off("connect", handleConnect);
-      socket.off("disconnect", handleDisconnect);
+      socket.off(
+        "connect",
+        handleConnect
+      );
+
+      socket.off(
+        "disconnect",
+        handleDisconnect
+      );
 
       socket.off(
         EVENTS.ROOM_JOINED,
@@ -232,8 +424,33 @@ export default function RoomShell({
       );
 
       socket.off(
+        EVENTS.TASK_ACTIVITY,
+        handleTaskActivity
+      );
+
+      socket.off(
         EVENTS.FILES_UPDATED,
         handleFilesUpdated
+      );
+
+      socket.off(
+        EVENTS.ROLE_UPDATED,
+        handleRoleUpdated
+      );
+
+      socket.off(
+        EVENTS.ROLE_ERROR,
+        handleRoleError
+      );
+
+      socket.off(
+        EVENTS.HOST_TRANSFERRED,
+        handleHostTransferred
+      );
+
+      socket.off(
+        EVENTS.ROOM_ACCESS_UPDATED,
+        handleRoomAccessUpdated
       );
 
       socket.off(
@@ -241,54 +458,101 @@ export default function RoomShell({
         handleRoomError
       );
     };
-  }, [socket, joinRoom, router, activeFile]);
+  }, [
+    socket,
+    joinRoom,
+    router,
+    username,
+  ]);
+
+  /*
+   * ============================
+   * CHAT
+   * ============================
+   */
 
   function sendMessage(content) {
-    socket.emit(EVENTS.MESSAGE_SEND, {
-      roomId,
-      content,
-    });
+    socket.emit(
+      EVENTS.MESSAGE_SEND,
+      {
+        roomId,
+        content,
+      }
+    );
   }
 
   function typingStart() {
-    socket.emit(EVENTS.TYPING_START, {
-      roomId,
-    });
+    socket.emit(
+      EVENTS.TYPING_START,
+      {
+        roomId,
+      }
+    );
   }
 
   function typingStop() {
-    socket.emit(EVENTS.TYPING_STOP, {
-      roomId,
-    });
+    socket.emit(
+      EVENTS.TYPING_STOP,
+      {
+        roomId,
+      }
+    );
   }
+
+  /*
+   * ============================
+   * BOARD
+   * ============================
+   */
 
   function createTask(task) {
-    socket.emit(EVENTS.TASK_CREATE, {
-      roomId,
-      task,
-    });
+    socket.emit(
+      EVENTS.TASK_CREATE,
+      {
+        roomId,
+        task,
+      }
+    );
   }
 
-  function moveTask(taskId, column) {
-    socket.emit(EVENTS.TASK_UPDATE, {
-      roomId,
-      taskId,
-      updates: {
-        column,
-      },
-    });
+  function moveTask(
+    taskId,
+    column
+  ) {
+    socket.emit(
+      EVENTS.TASK_UPDATE,
+      {
+        roomId,
+        taskId,
+        updates: {
+          column,
+        },
+      }
+    );
   }
 
   function deleteTask(taskId) {
-    socket.emit(EVENTS.TASK_DELETE, {
-      roomId,
-      taskId,
-    });
+    socket.emit(
+      EVENTS.TASK_DELETE,
+      {
+        roomId,
+        taskId,
+      }
+    );
   }
+
+  /*
+   * ============================
+   * FILES
+   * ============================
+   */
 
   function createFile(name) {
     const extension =
-      name.split(".").pop()?.toLowerCase();
+      name
+        .split(".")
+        .pop()
+        ?.toLowerCase();
 
     const languageMap = {
       js: "javascript",
@@ -302,95 +566,227 @@ export default function RoomShell({
       py: "python",
     };
 
-    socket.emit(EVENTS.FILE_CREATE, {
-      roomId,
-      name,
-      language:
-        languageMap[extension] || "plaintext",
-      content: "",
-    });
+    socket.emit(
+      EVENTS.FILE_CREATE,
+      {
+        roomId,
+        name,
+        language:
+          languageMap[
+            extension
+          ] ||
+          "plaintext",
+        content: "",
+      }
+    );
   }
 
-  function updateFile(fileId, content) {
+  function updateFile(
+    fileId,
+    content
+  ) {
     if (!fileId) {
       return;
     }
 
-    socket.emit(EVENTS.FILE_UPDATE, {
-      roomId,
-      fileId,
-      content,
-    });
+    socket.emit(
+      EVENTS.FILE_UPDATE,
+      {
+        roomId,
+        fileId,
+        content,
+      }
+    );
   }
 
   function renameFile(file) {
-    const name = window.prompt(
-      "New filename",
-      file.name
-    );
+    const name =
+      window.prompt(
+        "New filename",
+        file.name
+      );
 
-    if (!name || name === file.name) {
+    if (
+      !name ||
+      name === file.name
+    ) {
       return;
     }
 
-    socket.emit(EVENTS.FILE_RENAME, {
-      roomId,
-      fileId: file.id,
-      name,
-    });
+    socket.emit(
+      EVENTS.FILE_RENAME,
+      {
+        roomId,
+        fileId: file.id,
+        name,
+      }
+    );
   }
 
   function deleteFile(fileId) {
-    socket.emit(EVENTS.FILE_DELETE, {
-      roomId,
-      fileId,
-    });
+    socket.emit(
+      EVENTS.FILE_DELETE,
+      {
+        roomId,
+        fileId,
+      }
+    );
   }
 
+  /*
+   * ============================
+   * ROLE MANAGEMENT
+   * ============================
+   */
+
+  function changeRole(
+    targetUsername,
+    nextRole
+  ) {
+    socket.emit(
+      EVENTS.ROLE_UPDATE,
+      {
+        roomId,
+        username:
+          targetUsername,
+        role: nextRole,
+      }
+    );
+  }
+
+  function transferHost(
+    targetUsername
+  ) {
+    const confirmed =
+      window.confirm(
+        `Transfer host ownership to ${targetUsername}?`
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    socket.emit(
+      EVENTS.HOST_TRANSFER,
+      {
+        roomId,
+        username:
+          targetUsername,
+      }
+    );
+  }
+
+  /*
+   * ============================
+   * ROOM ACCESS MANAGEMENT
+   * ============================
+   */
+
+  function updateRoomAccess(
+    nextAccessMode,
+    nextAllowedUsers
+  ) {
+    if (role !== "host") {
+      return;
+    }
+
+    socket.emit(
+      EVENTS.ROOM_ACCESS_UPDATE,
+      {
+        roomId,
+        accessMode:
+          nextAccessMode,
+        allowedUsers:
+          nextAllowedUsers,
+      }
+    );
+  }
+
+  /*
+   * ============================
+   * ROOM
+   * ============================
+   */
+
   async function copyRoomId() {
-    await navigator.clipboard.writeText(roomId);
+    await navigator.clipboard.writeText(
+      roomId
+    );
+  }
+
+  function leaveRoom() {
+    socket.disconnect();
+    router.push("/");
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <RoomHeader
-        roomId={roomId}
-        connected={connected}
-        users={users}
-        onCopy={copyRoomId}
-        onLeave={leaveRoom}
-      />
-
-      <div className="border-b px-4 py-2">
-        <ModeSwitcher
-          mode={mode}
-          onChange={setMode}
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden">
+      <div className="sticky top-0 z-50 shrink-0 bg-background">
+        <RoomHeader
+          roomId={roomId}
+          connected={connected}
+          users={users}
+          onCopy={copyRoomId}
+          onLeave={leaveRoom}
         />
+
+        <div className="border-b bg-background px-4 py-2">
+          <ModeSwitcher
+            mode={mode}
+            onChange={setMode}
+          />
+        </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        <RoomSidebar users={users} />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <RoomSidebar
+          users={users}
+          username={username}
+          role={role}
+          onChangeRole={changeRole}
+          onTransferHost={transferHost}
+          accessMode={accessMode}
+          allowedUsers={allowedUsers}
+          onUpdateAccess={
+            updateRoomAccess
+          }
+        />
 
         <motion.main
           key={mode}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="min-w-0 flex-1"
+          initial={{
+            opacity: 0,
+          }}
+          animate={{
+            opacity: 1,
+          }}
+          className="min-h-0 min-w-0 flex-1 overflow-hidden"
         >
           {mode === "chat" && (
             <ChatPanel
               messages={messages}
               username={username}
-              typingUsers={typingUsers}
+              typingUsers={
+                typingUsers
+              }
               onSend={sendMessage}
-              onTypingStart={typingStart}
-              onTypingStop={typingStop}
+              onTypingStart={
+                typingStart
+              }
+              onTypingStop={
+                typingStop
+              }
             />
           )}
 
           {mode === "board" && (
             <BoardPanel
               tasks={tasks}
+              activity={activity}
+              users={users}
+              roomId={roomId}
+              username={username}
+              role={role}
               onCreate={createTask}
               onMove={moveTask}
               onDelete={deleteTask}
@@ -400,12 +796,24 @@ export default function RoomShell({
           {mode === "code" && (
             <CodePanel
               files={files}
-              activeFile={activeFile}
-              onSelectFile={setActiveFile}
-              onCreateFile={createFile}
-              onRenameFile={renameFile}
-              onDeleteFile={deleteFile}
-              onUpdateFile={updateFile}
+              activeFile={
+                activeFile
+              }
+              onSelectFile={
+                setActiveFile
+              }
+              onCreateFile={
+                createFile
+              }
+              onRenameFile={
+                renameFile
+              }
+              onDeleteFile={
+                deleteFile
+              }
+              onUpdateFile={
+                updateFile
+              }
             />
           )}
         </motion.main>

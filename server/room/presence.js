@@ -22,7 +22,33 @@ function hasUsername(room, username) {
   const normalized = username.toLowerCase();
 
   return Array.from(room.users.values()).some(
-    (user) => user.username.toLowerCase() === normalized
+    (user) =>
+      user.username.toLowerCase() === normalized
+  );
+}
+
+function findUserByUsername(room, username) {
+  const normalized = username.toLowerCase();
+
+  return (
+    Array.from(room.users.values()).find(
+      (user) =>
+        user.username.toLowerCase() === normalized
+    ) || null
+  );
+}
+
+function isHost(room, socketId) {
+  const user = room.users.get(socketId);
+
+  return user?.role === "host";
+}
+
+function getHost(room) {
+  return (
+    Array.from(room.users.values()).find(
+      (user) => user.role === "host"
+    ) || null
   );
 }
 
@@ -31,4 +57,7 @@ module.exports = {
   addUser,
   removeUser,
   hasUsername,
+  findUserByUsername,
+  isHost,
+  getHost,
 };
